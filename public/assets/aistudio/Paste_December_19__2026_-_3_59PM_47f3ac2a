@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WHAT'S THE TRASH? — Squinting at the Bosphorus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #1e2022;
+      --panel-bg: rgba(34, 37, 41, 0.94);
+      --border-outer: #f0ece1;
+      --border-inner: #6e7378;
+      --text-main: #f4f1ea;
+      --text-muted: #b9c0c4;
+      --accent: #f3d27a;
+      --correct: #9ad18b;
+      --wrong: #e68c82;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      background: #141618;
+      color: var(--text-main);
+      font-family: 'VT323', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: min(100vw, 177.78vh);
+      aspect-ratio: 16 / 9;
+      background: #23282b;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD */
+    .hud-box {
+      position: absolute;
+      top: 3%;
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 2px var(--border-inner), 0 4px 12px rgba(0,0,0,0.4);
+      padding: 8px 14px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(9px, 1vw, 13px);
+      letter-spacing: 0.5px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #hud-left { left: 2.2%; display: flex; align-items: center; gap: 16px; background: transparent; border: none; box-shadow: none; padding: 0; }
+    #timer-box { background: var(--panel-bg); border: 2px solid var(--border-outer); box-shadow: inset 0 0 0 2px var(--border-inner), 0 4px 12px rgba(0,0,0,0.4); padding: 8px 14px; }
+    #wave-label { color: #24292d; text-shadow: 0 1px 0 rgba(255,255,255,0.65); font-size: clamp(9px, 0.95vw, 12px); }
+
+    #hud-right { right: 2.2%; display: flex; align-items: center; gap: 10px; background: transparent; border: none; box-shadow: none; padding: 0; pointer-events: auto; }
+    #score-box { background: var(--panel-bg); border: 2px solid var(--border-outer); box-shadow: inset 0 0 0 2px var(--border-inner), 0 4px 12px rgba(0,0,0,0.4); padding: 8px 14px; pointer-events: none; }
+    #mute-btn {
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 2px var(--border-inner), 0 4px 12px rgba(0,0,0,0.4);
+      color: var(--text-main);
+      padding: 7px 10px;
+      cursor: pointer;
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(10px, 1vw, 13px);
+    }
+    #mute-btn:hover { background: #31363c; }
+
+    /* Title Overlay */
+    #title-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding-top: 12%;
+      z-index: 20;
+      pointer-events: auto;
+    }
+    #game-title {
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(20px, 3vw, 40px);
+      color: #1c2023;
+      text-shadow: 0 2px 0 rgba(255,255,255,0.75);
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    #game-subtitle {
+      font-family: 'VT323', monospace;
+      font-size: clamp(18px, 1.8vw, 26px);
+      color: #252a2e;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.7);
+      margin-bottom: 34px;
+    }
+
+    /* RPG Buttons */
+    .rpg-btn {
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 2px var(--border-inner), 0 6px 16px rgba(0,0,0,0.45);
+      color: var(--text-main);
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(10px, 1vw, 14px);
+      padding: 13px 26px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .rpg-btn:hover { background: #32373d; transform: translateY(-2px); }
+    .rpg-btn:active { transform: translateY(1px); }
+
+    /* Observe Toggle Button */
+    #guess-toggle-wrap {
+      position: absolute;
+      bottom: 6%;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: none;
+    }
+
+    /* Choice Boxes */
+    #choices-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      z-index: 18;
+      padding: 0 6%;
+      background: rgba(20, 24, 28, 0.14);
+    }
+    #choices-row {
+      display: flex;
+      width: 100%;
+      justify-content: center;
+      gap: 18px;
+    }
+    .choice-card {
+      flex: 1;
+      max-width: 310px;
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 2px var(--border-inner), 0 8px 20px rgba(0,0,0,0.5);
+      color: var(--text-main);
+      font-family: 'VT323', monospace;
+      font-size: clamp(18px, 1.8vw, 25px);
+      padding: 20px 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .choice-card:hover {
+      background: #30353b;
+      border-color: var(--accent);
+      transform: translateY(-3px);
+    }
+    #keep-observing-btn {
+      font-size: clamp(9px, 0.85vw, 11px);
+      padding: 9px 18px;
+      opacity: 0.94;
+    }
+
+    /* Dialogue Box */
+    #dialogue-wrap {
+      position: absolute;
+      bottom: 6%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 78%;
+      z-index: 25;
+      display: none;
+      cursor: pointer;
+    }
+    #speaker-tab {
+      position: absolute;
+      top: -28px;
+      right: 18px;
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 2px var(--border-inner);
+      padding: 5px 14px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(9px, 0.85vw, 11px);
+      color: var(--accent);
+    }
+    #speaker-tab.you-tab {
+      right: auto;
+      left: 18px;
+      color: #c5e0dc;
+    }
+    #dialogue-box {
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 3px var(--border-inner), 0 10px 28px rgba(0,0,0,0.55);
+      padding: 22px 26px 26px;
+      min-height: 112px;
+      position: relative;
+    }
+    #result-badge {
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(9px, 0.9vw, 12px);
+      margin-bottom: 10px;
+      display: none;
+    }
+    #result-badge.correct { color: var(--correct); }
+    #result-badge.wrong { color: var(--wrong); }
+    #dialogue-text {
+      font-size: clamp(20px, 2vw, 28px);
+      line-height: 1.3;
+      color: var(--text-main);
+    }
+    #dialogue-hint {
+      position: absolute;
+      bottom: 8px;
+      right: 16px;
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(7px, 0.65vw, 9px);
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+    }
+
+    /* End Leaderboard */
+    #scoreboard-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(16, 18, 20, 0.58);
+      z-index: 30;
+    }
+    #scoreboard-panel {
+      width: min(520px, 88%);
+      background: var(--panel-bg);
+      border: 2px solid var(--border-outer);
+      box-shadow: inset 0 0 0 3px var(--border-inner), 0 16px 40px rgba(0,0,0,0.65);
+      padding: 26px 30px;
+      text-align: center;
+    }
+    #scoreboard-panel h2 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(14px, 1.5vw, 20px);
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    #final-score-line {
+      font-size: clamp(22px, 2.2vw, 30px);
+      margin-bottom: 16px;
+    }
+    #leaderboard-list {
+      list-style: none;
+      text-align: left;
+      margin: 0 auto 20px;
+      max-width: 360px;
+      border-top: 1px solid #555;
+      border-bottom: 1px solid #555;
+      padding: 10px 0;
+    }
+    #leaderboard-list li {
+      display: flex;
+      justify-content: space-between;
+      font-size: 22px;
+      padding: 3px 6px;
+      color: var(--text-main);
+    }
+    #leaderboard-list li.highlight { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas" width="1600" height="900"></canvas>
+
+    <!-- HUD -->
+    <div id="hud-left" class="hud-box" style="display:none;">
+      <div id="timer-box">TIME: <span id="timer-val">30.0</span>S</div>
+      <div id="wave-label">WAVE <span id="wave-num">1</span>/4</div>
+    </div>
+    <div id="hud-right" class="hud-box" style="display:none;">
+      <div id="score-box">SCORE: <span id="score-val">0</span></div>
+      <button id="mute-btn" title="Toggle Sound">🔊</button>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="title-screen">
+      <h1 id="game-title">WHAT'S THE TRASH?</h1>
+      <div id="game-subtitle">Squint across the golden-hour Bosphorus before the wave hits the quay.</div>
+      <button class="rpg-btn" id="start-btn">START GAME</button>
+    </div>
+
+    <!-- Toggle Guess Button (Shown while squinting) -->
+    <div id="guess-toggle-wrap">
+      <button class="rpg-btn" id="let-me-guess-btn">LET ME GUESS</button>
+    </div>
+
+    <!-- Choices Overlay (Hidden until LET ME GUESS is clicked) -->
+    <div id="choices-overlay">
+      <div id="choices-row"></div>
+      <button class="rpg-btn" id="keep-observing-btn">← KEEP OBSERVING</button>
+    </div>
+
+    <!-- RPG Dialogue Box -->
+    <div id="dialogue-wrap">
+      <div id="speaker-tab">FRIEND</div>
+      <div id="dialogue-box">
+        <div id="result-badge"></div>
+        <div id="dialogue-text"></div>
+        <div id="dialogue-hint">CLICK TO CONTINUE</div>
+      </div>
+    </div>
+
+    <!-- Scoreboard -->
+    <div id="scoreboard-overlay">
+      <div id="scoreboard-panel">
+        <h2>BOSPHORUS SQUINTERS</h2>
+        <div id="final-score-line">FINAL SCORE: <span id="final-score-val">0</span></div>
+        <ul id="leaderboard-list"></ul>
+        <button class="rpg-btn" id="play-again-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const W = 1600, H = 900;
+
+  // =========================================================================
+  // 1. ASSET CONFIGURATION (Replace filenames here if yours differ)
+  // Full-canvas aligned layers: sky_hills, clouds, ferry, water_base, quay, legs
+  // =========================================================================
+  const ASSETS = {
+    sky_hills:  'sky_hills.png',
+    clouds:     'clouds.png',
+    ferry:      'ferry.png',
+    water_base: 'water_base.png',
+    wave_crest: 'wave_crest.png',
+    quay:       'quay.png',
+    legs:       'legs.png',
+    jellyfish:  'jellyfish.png',
+
+    // Mystery trash sprites
+    trash_domestos:  'domestos.png',
+    trash_jellyfish: 'jellyfish_bitten.png',
+    trash_bag:       'plastic_bag.png',
+    trash_keys:      'keys.png', // House keys + floating Travis Scott fish keychain!
+
+    // Decorative foreground NPC litter (optional — individual PNGs or single full-canvas PNG)
+    npc_bottle:   'npc_bottle.png',
+    npc_flipflop: 'npc_flipflop.png',
+    npc_bag:      'npc_bag.png',
+    npc_paper1:   'npc_paper1.png',
+    npc_leaf:     'npc_leaf.png',
+  };
+
+  const imgs = {};
+  for (const [key, src] of Object.entries(ASSETS)) {
+    const img = new Image();
+    img.src = src;
+    img._loaded = false;
+    img.onload = () => { img._loaded = true; };
+    imgs[key] = img;
+  }
+
+  // =========================================================================
+  // 2. WAVES & MULTI-LINE DIALOGUE (Including the Travis Scott Fish Ending!)
+  // =========================================================================
+  const WAVES = [
+    {
+      id: 'domestos',
+      sprite: 'trash_domestos',
+      isMetal: false,
+      startX: 780,
+      driftX: -24,
+      choices: [
+        { text: 'A sea-glass bottle', correct: false },
+        { text: 'A Domestos bleach jug', correct: true },
+        { text: 'An emerald lantern', correct: false }
+      ],
+      preDialogue: [
+        { speaker: 'FRIEND', text: "I'm so glad you actually came when I called. Seriously, thank you." },
+        { speaker: 'YOU', text: "Of course. Wait—are you serious about getting kicked out of the house?" },
+        { speaker: 'FRIEND', text: "Dead serious. Packed one tote bag and came straight to the shore. Anyway... look at the water, this sea is full of sh*t." }
+      ],
+      postDialogueCorrect: [
+        { speaker: 'FRIEND', text: "A Domestos bleach jug. Honestly, the Bosphorus is cleaner on the inside than my family group chat right now." }
+      ],
+      postDialogueWrong: [
+        { speaker: 'FRIEND', text: "Nope, it's a Domestos bleach jug! Somehow even the sea is trying to bleach my memory of today." }
+      ]
+    },
+    {
+      id: 'bitten_jelly',
+      sprite: 'trash_jellyfish',
+      isMetal: false,
+      startX: 830,
+      driftX: 35,
+      choices: [
+        { text: 'A torn wedding veil', correct: false },
+        { text: 'A crumpled BİM bag', correct: false },
+        { text: 'A bitten moon jellyfish', correct: true }
+      ],
+      preDialogue: [
+        { speaker: 'YOU', text: "Okay, we'll figure out where you're crashing tonight in a minute. First, tell me you see that pale thing bobbing near the wave." },
+        { speaker: 'FRIEND', text: "Don't distract me with mystery garbage—actually wait, is that alive or is it grocery-store plastic?" }
+      ],
+      postDialogueCorrect: [
+        { speaker: 'FRIEND', text: "A bitten moon jellyfish (deniz anası) drifting in the current. Even half-eaten, its bell catches the sunset like a floating ghost." }
+      ],
+      postDialogueWrong: [
+        { speaker: 'FRIEND', text: "That's actually a bitten moon jellyfish! Poor guy is having an even rougher week than I am." }
+      ]
+    },
+    {
+      id: 'plastic_bag',
+      sprite: 'trash_bag',
+      isMetal: false,
+      startX: 740,
+      driftX: 28,
+      choices: [
+        { text: 'A crumpled plastic bag', correct: true },
+        { text: 'A sleeping seagull', correct: false },
+        { text: 'A chunk of sea foam', correct: false }
+      ],
+      preDialogue: [
+        { speaker: 'FRIEND', text: "If I have to sleep on your couch tonight, I'm at least winning this squinting contest. Look to the left of the swell." },
+        { speaker: 'YOU', text: "Deal. You're already taking the good blanket anyway." }
+      ],
+      postDialogueCorrect: [
+        { speaker: 'FRIEND', text: "Just a soggy plastic bag pretending to be a jellyfish. Truly an icon of Istanbul marine life." }
+      ],
+      postDialogueWrong: [
+        { speaker: 'FRIEND', text: "Fooled by a crumpled plastic bag! To be fair, it swims better than half the ferries." }
+      ]
+    },
+    {
+      id: 'keys',
+      sprite: 'trash_keys',
+      isMetal: true, // Triggers EXTRA-BRIGHT golden halo + star-flare sparkles!
+      startX: 810,
+      driftX: -12,
+      choices: [
+        { text: 'A shiny fishing lure', correct: false },
+        { text: 'A crumpled biscuit wrapper', correct: false },
+        { text: 'Wait... a set of house keys?', correct: true }
+      ],
+      preDialogue: [
+        { speaker: 'FRIEND', text: "Ow—wait, what is that blinding thing out there? Is the sun literally reflecting off a UFO?" },
+        { speaker: 'YOU', text: "I think you're just squinting too hard. Let me look." }
+      ],
+      postDialogueCorrect: [
+        { speaker: 'FRIEND', text: "...Okay. Nobody panic. Those are my house keys." },
+        { speaker: 'YOU', text: "Wait—why are YOUR keys in the Bosphorus? And is that... the Travis Scott fish?" },
+        { speaker: 'FRIEND', text: "Don't judge my keychain, he's keeping them afloat! I got mad before I called you and threw them as far as I could. Then I saw him hit the water and immediately felt bad for littering." },
+        { speaker: 'YOU', text: "So you're locked out, guilty about the sea, and a plastic fish meme just tried to swim back to you." },
+        { speaker: 'FRIEND', text: "Hey, he survived the Bosphorus, he deserves respect. No more throwing stuff in the sea, though." }
+      ],
+      postDialogueWrong: [
+        { speaker: 'FRIEND', text: "...Okay. Nobody panic. Those are actually my house keys." },
+        { speaker: 'YOU', text: "Wait—why are YOUR keys in the Bosphorus? And is that... the Travis Scott fish?" },
+        { speaker: 'FRIEND', text: "Don't judge my keychain, he's keeping them afloat! I got mad before I called you and threw them as far as I could. Then I saw him hit the water and immediately felt bad for littering." },
+        { speaker: 'YOU', text: "So you're locked out, guilty about the sea, and a plastic fish meme just tried to swim back to you." },
+        { speaker: 'FRIEND', text: "Hey, he survived the Bosphorus, he deserves respect. No more throwing stuff in the sea, though." }
+      ]
+    }
+  ];
+
+  // =========================================================================
+  // 3. STATE & UI ELEMENTS
+  // =========================================================================
+  let state = 'TITLE'; // TITLE | DIALOGUE | OBSERVING | CHOOSING | REVEALING | RESULT_DIALOGUE | SCOREBOARD
+  let waveIndex = 0;
+  let score = 0;
+  let timeRemaining = 30.0;
+  let lastResultCorrect = false;
+  let lastPointsEarned = 0;
+  let revealProgress = 0;
+  let dialogueQueue = [];
+  let onDialogueDone = null;
+  let muted = false;
+  let lastFrame = performance.now();
+  let elapsed = 0;
+
+  const hudLeft = document.getElementById('hud-left');
+  const hudRight = document.getElementById('hud-right');
+  const timerVal = document.getElementById('timer-val');
+  const waveNum = document.getElementById('wave-num');
+  const scoreVal = document.getElementById('score-val');
+  const titleScreen = document.getElementById('title-screen');
+  const guessToggleWrap = document.getElementById('guess-toggle-wrap');
+  const choicesOverlay = document.getElementById('choices-overlay');
+  const choicesRow = document.getElementById('choices-row');
+  const dialogueWrap = document.getElementById('dialogue-wrap');
+  const speakerTab = document.getElementById('speaker-tab');
+  const resultBadge = document.getElementById('result-badge');
+  const dialogueText = document.getElementById('dialogue-text');
+  const scoreboardOverlay = document.getElementById('scoreboard-overlay');
+
+  // Subtle Web Audio chime
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function playChime(freq, dur = 0.14, type = 'sine', gainVal = 0.08) {
+    if (muted) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  // =========================================================================
+  // 4. LIVING SEA: JELLYFISH, ROLLING WAVES, RIPPLES & NPC LITTER
+  // =========================================================================
+  const jellies = [
+    { x: 260, y: 545, vx: 11, phase: 0.4, speed: 0.85, baseScale: 0.27 },
+    { x: 510, y: 610, vx: -9, phase: 2.1, speed: 0.72, baseScale: 0.34 },
+    { x: 930, y: 515, vx: 13, phase: 4.0, speed: 0.90, baseScale: 0.22 },
+    { x: 1170, y: 625, vx: -12, phase: 1.3, speed: 0.78, baseScale: 0.36 },
+    { x: 1380, y: 560, vx: -8, phase: 3.4, speed: 0.82, baseScale: 0.29 },
+  ];
+
+  // Hand-drawn style surface ripples
+  const ripples = Array.from({ length: 25 }, (_, i) => ({
+    x: Math.random() * W,
+    y: 455 + Math.random() * 240,
+    w: 28 + Math.random() * 58,
+    speed: 8 + Math.random() * 14,
+    phase: Math.random() * Math.PI * 2,
+    light: i % 2 === 0
+  }));
+
+  // 4 additional medium rolling wave crests matching central wave style
+  const medWaves = [
+    { x: 320, y: 500, w: 120, speed: 10, phase: 0.0 },
+    { x: 1120, y: 530, w: 145, speed: 12, phase: 1.8 },
+    { x: 580, y: 615, w: 170, speed: 14, phase: 3.5 },
+    { x: 1320, y: 645, w: 155, speed: 11, phase: 5.0 },
+  ];
+
+  // Decorative foreground NPC litter anchored near the quay (no sun glint!)
+  const npcLitter = [
+    { key: 'npc_bottle',   x: 320,  y: 668, scale: 0.42, phase: 0.3, speed: 1.4, ring: true },
+    { key: 'npc_paper1',   x: 170,  y: 662, scale: 0.34, phase: 1.7, speed: 1.7, ring: false },
+    { key: 'npc_leaf',     x: 245,  y: 648, scale: 0.30, phase: 2.8, speed: 1.9, ring: false },
+    { key: 'npc_flipflop', x: 1120, y: 640, scale: 0.44, phase: 0.9, speed: 1.3, ring: true },
+    { key: 'npc_bag',      x: 1365, y: 668, scale: 0.46, phase: 2.2, speed: 1.15, ring: true },
+  ];
+
+  // =========================================================================
+  // 5. DIALOGUE & GAME FLOW
+  // =========================================================================
+  function startDialogue(lines, callback, badge = null) {
+    dialogueQueue = lines.slice();
+    onDialogueDone = callback || null;
+    if (badge) {
+      resultBadge.style.display = 'block';
+      resultBadge.className = badge.type;
+      resultBadge.textContent = badge.text;
+    } else {
+      resultBadge.style.display = 'none';
+    }
+    dialogueWrap.style.display = 'block';
+    advanceDialogue();
+  }
+
+  function advanceDialogue() {
+    if (dialogueQueue.length === 0) {
+      dialogueWrap.style.display = 'none';
+      const cb = onDialogueDone;
+      onDialogueDone = null;
+      if (cb) cb();
+      return;
+    }
+    const line = dialogueQueue.shift();
+    speakerTab.textContent = line.speaker;
+    speakerTab.className = line.speaker === 'YOU' ? 'you-tab' : '';
+    dialogueText.textContent = line.text;
+    playChime(line.speaker === 'YOU' ? 520 : 410, 0.08, 'triangle', 0.05);
+  }
+
+  dialogueWrap.addEventListener('click', () => {
+    if (state === 'DIALOGUE' || state === 'RESULT_DIALOGUE') {
+      advanceDialogue();
+    }
+  });
+
+  function beginWave(index) {
+    waveIndex = index;
+    waveNum.textContent = waveIndex + 1;
+    timeRemaining = 30.0;
+    timerVal.textContent = '30.0';
+    guessToggleWrap.style.display = 'none';
+    choicesOverlay.style.display = 'none';
+    state = 'DIALOGUE';
+    startDialogue(WAVES[waveIndex].preDialogue, () => {
+      state = 'OBSERVING';
+      guessToggleWrap.style.display = 'block';
+    });
+  }
+
+  function openChoices() {
+    if (state !== 'OBSERVING') return;
+    state = 'CHOOSING';
+    guessToggleWrap.style.display = 'none';
+    choicesRow.innerHTML = '';
+    const w = WAVES[waveIndex];
+    w.choices.forEach((choice) => {
+      const btn = document.createElement('button');
+      btn.className = 'choice-card';
+      btn.textContent = choice.text;
+      btn.addEventListener('click', () => submitGuess(choice.correct));
+      choicesRow.appendChild(btn);
+    });
+    choicesOverlay.style.display = 'flex';
+    playChime(600, 0.09, 'sine', 0.05);
+  }
+
+  function closeChoices() {
+    if (state !== 'CHOOSING') return;
+    state = 'OBSERVING';
+    choicesOverlay.style.display = 'none';
+    guessToggleWrap.style.display = 'block';
+    playChime(350, 0.08, 'sine', 0.04);
+  }
+
+  function submitGuess(isCorrect) {
+    if (state !== 'CHOOSING' && state !== 'OBSERVING') return;
+    choicesOverlay.style.display = 'none';
+    guessToggleWrap.style.display = 'none';
+    lastResultCorrect = isCorrect;
+    if (isCorrect) {
+      lastPointsEarned = Math.round(250 + timeRemaining * 25);
+      score += lastPointsEarned;
+      scoreVal.textContent = score;
+      playChime(660, 0.22, 'triangle', 0.09);
+      setTimeout(() => playChime(880, 0.28, 'triangle', 0.09), 110);
+    } else {
+      lastPointsEarned = 0;
+      playChime(220, 0.28, 'sawtooth', 0.06);
+    }
+    state = 'REVEALING';
+    revealProgress = 0;
+  }
+
+  function showLeaderboard() {
+    state = 'SCOREBOARD';
+    hudLeft.style.display = 'none';
+    hudRight.style.display = 'none';
+    document.getElementById('final-score-val').textContent = score;
+
+    let board = JSON.parse(localStorage.getItem('bosphorus_trash_lb') || '[]');
+    board.push({ score, date: new Date().toLocaleDateString() });
+    board.sort((a, b) => b.score - a.score);
+    board = board.slice(0, 5);
+    localStorage.setItem('bosphorus_trash_lb', JSON.stringify(board));
+
+    const ul = document.getElementById('leaderboard-list');
+    ul.innerHTML = '';
+    board.forEach((entry, i) => {
+      const li = document.createElement('li');
+      if (entry.score === score && i === board.findIndex(e => e.score === score)) {
+        li.className = 'highlight';
+      }
+      li.innerHTML = `<span>#${i + 1} ${entry.date}</span><span>${entry.score} PTS</span>`;
+      ul.appendChild(li);
+    });
+    scoreboardOverlay.style.display = 'flex';
+  }
+
+  // Event listeners
+  document.getElementById('start-btn').addEventListener('click', () => {
+    titleScreen.style.display = 'none';
+    hudLeft.style.display = 'flex';
+    hudRight.style.display = 'flex';
+    score = 0;
+    scoreVal.textContent = '0';
+    beginWave(0);
+  });
+
+  document.getElementById('let-me-guess-btn').addEventListener('click', openChoices);
+  document.getElementById('keep-observing-btn').addEventListener('click', closeChoices);
+  document.getElementById('play-again-btn').addEventListener('click', () => {
+    scoreboardOverlay.style.display = 'none';
+    hudLeft.style.display = 'flex';
+    hudRight.style.display = 'flex';
+    score = 0;
+    scoreVal.textContent = '0';
+    beginWave(0);
+  });
+  document.getElementById('mute-btn').addEventListener('click', () => {
+    muted = !muted;
+    document.getElementById('mute-btn').textContent = muted ? '🔇' : '🔊';
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state === 'CHOOSING') closeChoices();
+  });
+
+  // =========================================================================
+  // 6. DRAWING HELPERS
+  // =========================================================================
+  function drawStarSparkle(x, y, radius, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#fffef2';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? radius : radius * 0.18;
+      const a = (i * Math.PI) / 4;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawJellyfish(j, dt) {
+    j.x += j.vx * dt;
+    if (j.x < 110 || j.x > W - 110) j.vx *= -1;
+    // Oscillate smoothly between surface (0.0) and deep dive (1.0)
+    const depth = (Math.sin(elapsed * j.speed + j.phase) + 1) * 0.5;
+    const scale = j.baseScale;
+    const drawW = 190 * scale;
+    const drawH = 220 * scale;
+    const yClamped = Math.max(465, Math.min(670, j.y));
+    const waterlineY = yClamped;
+
+    if (!imgs.jellyfish._loaded) return;
+
+    // Deep dive: fade down underwater
+    if (depth > 0.62) {
+      const deepAlpha = Math.max(0.12, 0.45 - (depth - 0.62) * 0.9);
+      ctx.save();
+      ctx.globalAlpha = deepAlpha;
+      ctx.drawImage(imgs.jellyfish, j.x - drawW / 2, yClamped - drawH * 0.35 + (depth - 0.62) * 28, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
+    // Two-state surfacing: crisp dome above waterline, translucent tentacles below
+    const rise = (0.62 - depth) / 0.62; // 0 → 1 as it breaches
+    const topY = waterlineY - drawH * (0.28 + rise * 0.25);
+
+    // 1. Lower submerged half
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(j.x - drawW, waterlineY, drawW * 2, drawH * 1.4);
+    ctx.clip();
+    ctx.globalAlpha = 0.32;
+    ctx.drawImage(imgs.jellyfish, j.x - drawW / 2, topY, drawW, drawH);
+    ctx.restore();
+
+    // 2. Upper exposed bell above waterline
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(j.x - drawW, 0, drawW * 2, waterlineY);
+    ctx.clip();
+    ctx.globalAlpha = 0.92;
+    ctx.drawImage(imgs.jellyfish, j.x - drawW / 2, topY, drawW, drawH);
+    ctx.restore();
+
+    // 3. Expanding surface ripple ring
+    const ringR = (drawW * 0.42) + ((elapsed * 18 + j.phase * 20) % 24);
+    const ringAlpha = Math.max(0, 0.72 * (1 - ((elapsed * 18 + j.phase * 20) % 24) / 24));
+    ctx.save();
+    ctx.strokeStyle = `rgba(245, 243, 232, ${ringAlpha.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(j.x, waterlineY, ringR, ringR * 0.26, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawNpcLitter() {
+    for (const item of npcLitter) {
+      const img = imgs[item.key];
+      if (!img || !img._loaded) continue;
+      const bobY = Math.sin(elapsed * item.speed + item.phase) * 3.5;
+      const swayX = Math.sin(elapsed * item.speed * 0.65 + item.phase) * 6;
+      const rot = Math.sin(elapsed * item.speed * 0.8 + item.phase) * 0.08;
+      const dw = img.naturalWidth * item.scale;
+      const dh = img.naturalHeight * item.scale;
+      const px = item.x + swayX;
+      const py = item.y + bobY;
+
+      if (item.ring) {
+        const pulse = (elapsed * 12 + item.phase * 15) % 22;
+        const rAlpha = Math.max(0, 0.55 * (1 - pulse / 22));
+        ctx.save();
+        ctx.strokeStyle = `rgba(240, 240, 232, ${rAlpha.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(px, py + dh * 0.28, dw * 0.48 + pulse, dh * 0.16 + pulse * 0.24, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rot);
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+    }
+  }
+
+  function drawMysteryTrash() {
+    if (state === 'TITLE' || state === 'SCOREBOARD' || state === 'DIALOGUE') return;
+    const wave = WAVES[waveIndex];
+    const img = imgs[wave.sprite];
+    if (!img || !img._loaded) return;
+
+    const progress = 1 - Math.max(0, Math.min(1, timeRemaining / 30.0)); // 0 at horizon -> 1 near quay
+    let tx, ty, tScale, rot = 0;
+
+    if (state === 'REVEALING' || state === 'RESULT_DIALOGUE') {
+      const ease = 1 - Math.pow(1 - Math.min(1, revealProgress), 3);
+      tx = 800;
+      ty = 390 + (1 - ease) * 90;
+      tScale = 0.55 + ease * 0.55 + (revealProgress < 1 ? Math.sin(ease * Math.PI) * 0.08 : 0);
+      rot = (1 - ease) * -0.1;
+
+      // Golden reveal glow
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const glowR = wave.isMetal ? 340 : 250;
+      const g = ctx.createRadialGradient(tx, ty, 15, tx, ty, glowR);
+      g.addColorStop(0, wave.isMetal ? 'rgba(255, 248, 210, 0.72)' : 'rgba(255, 245, 200, 0.45)');
+      g.addColorStop(1, 'rgba(255, 244, 200, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(tx, ty, glowR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const dw = img.naturalWidth * tScale;
+      const dh = img.naturalHeight * tScale;
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate(rot);
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+
+      if (wave.isMetal) {
+        drawStarSparkle(tx - dw * 0.18, ty - dh * 0.12, 20 + Math.sin(elapsed * 7) * 6, 0.92);
+        drawStarSparkle(tx + dw * 0.22, ty + dh * 0.08, 15 + Math.cos(elapsed * 6) * 4, 0.85);
+      }
+      return;
+    }
+
+    // Active drifting from horizon toward quay
+    tx = wave.startX + wave.driftX * progress + Math.sin(elapsed * 1.4) * 5;
+    ty = 438 + progress * 215 + Math.sin(elapsed * 2.1) * 3;
+    tScale = 0.12 + progress * 0.72;
+    const dw = img.naturalWidth * tScale;
+    const dh = img.naturalHeight * tScale;
+
+    // Gradual uncovering behind the waterline
+    const visibleFrac = 0.22 + progress * 0.78;
+    const waveClipY = ty - dh / 2 + dh * visibleFrac;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tx - dw, 0, dw * 2, waveClipY);
+    ctx.clip();
+    ctx.drawImage(img, tx - dw / 2, ty - dh / 2, dw, dh);
+    ctx.restore();
+
+    // Subtle golden-hour sunlight glint (EXTRA BRIGHT for Wave 4 metal keys!)
+    const distFade = 1 - progress * 0.65;
+    const pulse = Math.sin(elapsed * 3.2) * 0.08;
+    const baseAlpha = wave.isMetal ? (0.55 + pulse) : (0.28 + pulse) * distFade;
+    const glowRadius = (wave.isMetal ? 1.6 : 1.0) * (36 + tScale * 85);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createRadialGradient(tx, ty - dh * 0.22, 2, tx, ty - dh * 0.22, glowRadius);
+    g.addColorStop(0, `rgba(255, 248, 212, ${Math.max(0.08, baseAlpha).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(255, 244, 200, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(tx, ty - dh * 0.22, glowRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (wave.isMetal) {
+      const s1 = Math.max(0, Math.sin(elapsed * 5.2));
+      const s2 = Math.max(0, Math.sin(elapsed * 4.1 + 2.0));
+      if (s1 > 0.2) drawStarSparkle(tx - dw * 0.14, ty - dh * 0.22, 10 + s1 * 18, 0.92 * s1);
+      if (s2 > 0.25) drawStarSparkle(tx + dw * 0.16, ty - dh * 0.05, 8 + s2 * 14, 0.88 * s2);
+    } else if (Math.sin(elapsed * 4.0) > 0.78) {
+      drawStarSparkle(tx, ty - dh * 0.24, 7 + tScale * 6, 0.65 * distFade);
+    }
+  }
+
+  // =========================================================================
+  // 7. MAIN RENDER LOOP
+  // =========================================================================
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    elapsed += dt;
+
+    if (state === 'OBSERVING' || state === 'CHOOSING') {
+      timeRemaining = Math.max(0, timeRemaining - dt);
+      timerVal.textContent = timeRemaining.toFixed(1);
+      if (timeRemaining <= 0) {
+        submitGuess(false);
+      }
+    } else if (state === 'REVEALING') {
+      revealProgress += dt / 1.5;
+      if (revealProgress >= 1) {
+        state = 'RESULT_DIALOGUE';
+        const w = WAVES[waveIndex];
+        const lines = lastResultCorrect ? w.postDialogueCorrect : w.postDialogueWrong;
+        const badge = lastResultCorrect
+          ? { type: 'correct', text: `CORRECT! +${lastPointsEarned} PTS` }
+          : { type: 'wrong', text: `NOT QUITE! +0 PTS` };
+        startDialogue(lines, () => {
+          if (waveIndex < WAVES.length - 1) {
+            beginWave(waveIndex + 1);
+          } else {
+            showLeaderboard();
+          }
+        }, badge);
+      }
+    }
+
+    // Clear
+    ctx.clearRect(0, 0, W, H);
+
+    // 1. Static full-canvas sky & Istanbul hills (1.0x exact alignment, zero doubling)
+    if (imgs.sky_hills._loaded) {
+      ctx.drawImage(imgs.sky_hills, 0, 0, W, H);
+    }
+
+    // 2. Seamless clouds (gentle horizontal sway, slightly scaled so edges never show)
+    if (imgs.clouds._loaded) {
+      const sway = Math.sin(elapsed * 0.12) * 28;
+      const cw = W * 1.06;
+      const ch = H * 1.06;
+      ctx.drawImage(imgs.clouds, (W - cw) / 2 + sway, (H - ch) / 2, cw, ch);
+    }
+
+    // 3. Base water (full-canvas aligned)
+    if (imgs.water_base._loaded) {
+      ctx.drawImage(imgs.water_base, 0, 0, W, H);
+    }
+
+    // 4. Ferry locked to its painted horizon line (y = 0, slow horizontal drift + tiny bob)
+    if (imgs.ferry._loaded) {
+      const ferryDriftX = ((elapsed * 10) % (W + 400)) - 200;
+      const ferryBobY = Math.sin(elapsed * 1.1) * 1.5;
+      ctx.drawImage(imgs.ferry, ferryDriftX * 0.12 - 40, ferryBobY, W, H);
+    }
+
+    // 5. Animated visible surface ripples
+    for (const r of ripples) {
+      r.x += r.speed * dt;
+      if (r.x > W + 80) r.x = -80;
+      const ry = r.y + Math.sin(elapsed * 1.8 + r.phase) * 2.5;
+      ctx.save();
+      ctx.strokeStyle = r.light ? 'rgba(248, 245, 232, 0.58)' : 'rgba(88, 104, 108, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(r.x - r.w / 2, ry);
+      ctx.quadraticCurveTo(r.x, ry - 4, r.x + r.w / 2, ry);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. Medium rolling wave crests matching central wave style
+    for (const mw of medWaves) {
+      mw.y += mw.speed * 0.35 * dt;
+      if (mw.y > 685) mw.y = 485;
+      const mx = mw.x + Math.sin(elapsed * 0.7 + mw.phase) * 18;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244, 241, 230, 0.65)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(mx - mw.w / 2, mw.y + 2);
+      ctx.quadraticCurveTo(mx, mw.y - 9, mx + mw.w / 2, mw.y + 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#556469';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(mx - mw.w / 2, mw.y);
+      ctx.quadraticCurveTo(mx, mw.y - 11, mx + mw.w / 2, mw.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 7. Two-state Jellyfish
+    for (const j of jellies) drawJellyfish(j, dt);
+
+    // 8. Mystery Trash
+    drawMysteryTrash();
+
+    // 9. Central rolling wave crest PNG (gentle bob)
+    if (imgs.wave_crest._loaded) {
+      const wbY = Math.sin(elapsed * 1.4) * 5;
+      ctx.drawImage(imgs.wave_crest, 0, wbY, W, H);
+    }
+
+    // 10. Decorative foreground NPC litter (tucked right against quay)
+    drawNpcLitter();
+
+    // 11. Concrete Quay & Legs (full-canvas aligned, always in front)
+    if (imgs.quay._loaded) ctx.drawImage(imgs.quay, 0, 0, W, H);
+    if (imgs.legs._loaded) ctx.drawImage(imgs.legs, 0, 0, W, H);
+
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "WHAT'S THE TRASH?",
+  "description": "A golden-hour Bosphorus squinting game where you identify mysterious floating trash approaching the Istanbul shore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
